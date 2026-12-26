@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Push-up Counter</title>
+<style>
+:root{--bg:#e9eef2;--ink:#14213d;--pad:#1f4fd8;--on:#fff;--line:#b8c4d0}
+@media(prefers-color-scheme:dark){:root{--bg:#101a2e;--ink:#e9eef2;--pad:#3d6bf0;--line:#34425e}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif}
+main{max-width:26rem;margin:auto;padding:1rem}
+h1{font-size:1.4rem;margin:0 0 1rem}
+#pad{width:100%;aspect-ratio:1;border:0;border-radius:50%;background:var(--pad);color:var(--on);font:900 7rem/1 system-ui;cursor:pointer;touch-action:manipulation;user-select:none}
+#pad:active{transform:scale(.97)}
+.row{display:flex;gap:.5rem;margin:1rem 0}
+.row button{flex:1;padding:.8rem;font:inherit;font-weight:700;background:none;color:inherit;border:2px solid var(--ink);border-radius:.5rem;cursor:pointer}
+:focus-visible{outline:3px solid #f2a900;outline-offset:2px}
+li{display:flex;justify-content:space-between;border-bottom:1px solid var(--line);padding:.4rem 0}
+ul{list-style:none;padding:0}
+</style>
+</head>
+<body>
+<main>
+  <h1>Push-up Counter</h1>
+  <p>Put your phone on the floor and tap the circle with your nose on each rep.</p>
+  <button id="pad" aria-label="Count one push-up">0</button>
+  <p id="status" role="status">Ready for your first set.</p>
+  <div class="row">
+    <button id="undo">Undo rep</button>
+    <button id="finish">Finish set</button>
+  </div>
+  <h2>History</h2>
+  <p>Today: <strong id="today">0</strong> · Best set: <strong id="best">0</strong></p>
+  <ul id="history"></ul>
+</main>
+<script>
+const KEY = 'pushup-sets';
+const REST_SECONDS = 60;
+const $ = id => document.getElementById(id);
+let count = 0, timer = null, lastTap = 0;
+let sets = [];
+try { sets = JSON.parse(localStorage.getItem(KEY)) || []; } catch {}
+
+function render() {
+  $('pad').textContent = count;
+  const today = new Date().toDateString();
+  $('today').textContent = sets
+    .filter(s => new Date(s.date).toDateString() === today)
+    .reduce((sum, s) => sum + s.reps, 0);
+  $('best').textContent = sets.reduce((m, s) => Math.max(m, s.reps), 0);
+  $('history').replaceChildren(...sets.slice(-10).reverse().map(s => {
+    const li = document.createElement('li');
+    const when = document.createElement('span');
+    const reps = document.createElement('span');
+    when.textContent = new Date(s.date).toLocaleString([], {dateStyle:'medium', timeStyle:'short'});
+    reps.textContent = s.reps + ' reps';
+    li.append(when, reps);
+    return li;
+  }));
+}
+
+function rest() {
+  const end = Date.now() + REST_SECONDS * 1000;
+  clearInterval(timer);
+  const tick = () => {
+    const left = Math.ceil((end - Date.now()) / 1000);
+    if (left > 0) return $('status').textContent = `Rest: ${left}s`;
+    clearInterval(timer);
+    $('status').textContent = 'Rest over. Go again!';
+    navigator.vibrate?.(300);
+  };
+  tick();
+  timer = setInterval(tick, 250);
+}
+
+$('pad').onclick = () => {
+  if (Date.now() - lastTap < 500) return; // ignore accidental double taps
+  lastTap = Date.now();
+  clearInterval(timer);
+  count++;
+  $('status').textContent = 'Keep going.';
+  navigator.vibrate?.(40);
+  render();
+};
+
+$('undo').onclick = () => { count = Math.max(0, count - 1); render(); };
+
+$('finish').onclick = () => {
+  if (!count) return $('status').textContent = 'Do at least one rep first.';
+  sets.push({ reps: count, date: new Date().toISOString() });
+  try { localStorage.setItem(KEY, JSON.stringify(sets)); } catch {}
+  count = 0;
+  render();
+  rest();
+};
+
+render();
+</script>
+</body>
+</html>
